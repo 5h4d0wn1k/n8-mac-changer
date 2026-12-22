@@ -185,6 +185,12 @@ class MACChanger:
         except subprocess.CalledProcessError as e:
             print(f"[-] Error: {e.stderr.decode() if e.stderr else e}")
             return False
+        except subprocess.TimeoutExpired:
+            print("[-] Error: ip timed out after 5s - interface state may be down")
+            return False
+        except FileNotFoundError:
+            print("[-] Error: ip (iproute2) not found in PATH - install it or add it to PATH")
+            return False
 
     def change_mac_osx(self, interface, new_mac):
         """Change MAC on macOS."""
@@ -194,6 +200,12 @@ class MACChanger:
             return True
         except subprocess.CalledProcessError as e:
             print(f"[-] Error: {e.stderr.decode() if e.stderr else e}")
+            return False
+        except subprocess.TimeoutExpired:
+            print("[-] Error: ifconfig timed out after 5s")
+            return False
+        except FileNotFoundError:
+            print("[-] Error: ifconfig not found in PATH - install it or add it to PATH")
             return False
 
     def change_mac(self, interface, new_mac):
@@ -429,9 +441,11 @@ def main():
         print("  Command sequence (documentation):")
         sys.exit(0 if changer.ioctl_commands(args.interface, target) else 1)
 
+    changed = False
     if args.set:
         if changer.change_mac(args.interface, args.set):
             print(f"[+] MAC changed successfully")
+            changed = True
             if args.persist:
                 changer.persist_mac(args.interface, args.set)
     elif args.random:
@@ -439,17 +453,19 @@ def main():
         print(f"[+] Generated random MAC: {new_mac}")
         if changer.change_mac(args.interface, new_mac):
             print(f"[+] MAC changed successfully")
+            changed = True
             if args.persist:
                 changer.persist_mac(args.interface, new_mac)
     elif args.restore:
         config = changer.load_persisted()
         if config and config['interface'] == args.interface:
-            changer.change_mac(args.interface, config['mac'])
+            if changer.change_mac(args.interface, config['mac']):
+                changed = True
         else:
             print("[-] No valid persisted config found")
     else:
         print("[-] Specify --set, --random, --current, or --restore")
-    sys.exit(0)
+    sys.exit(0 if changed else 1)
 
 
 if __name__ == '__main__':
