@@ -109,10 +109,6 @@ class TestGatekeepingLive(unittest.TestCase):
         self.assertIn('--live', r.stdout)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class TestChangeMacErrors(unittest.TestCase):
     def _run(self, system, exc):
         from contextlib import redirect_stdout
@@ -153,3 +149,51 @@ class TestChangeMacErrors(unittest.TestCase):
                                        '00:11:22:33:44:55'], 5))
         self.assertFalse(ok)
         self.assertIn('timed out after 5s', out)
+
+
+class TestLiveExitCodes(unittest.TestCase):
+    def _main_returncode(self, argv, change_ok, config=None):
+        from unittest import mock
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            'mac_changer_mod',
+            os.path.join(os.path.dirname(__file__), '..', 'firmware',
+                         'mac_changer.py'))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with mock.patch.object(sys, 'argv', ['mac_changer.py'] + argv), \
+             mock.patch.object(mod.MACChanger, 'change_mac',
+                               return_value=change_ok), \
+             mock.patch.object(mod.MACChanger, 'load_persisted',
+                               return_value=config):
+            with self.assertRaises(SystemExit) as cm:
+                mod.main()
+        return cm.exception.code
+
+    def test_set_failure_exits_nonzero(self):
+        self.assertEqual(self._main_returncode(
+            ['--interface', 'lab-eth0', '--live', '--set',
+             '00:11:22:33:44:55'], False), 1)
+
+    def test_set_success_exits_zero(self):
+        self.assertEqual(self._main_returncode(
+            ['--interface', 'lab-eth0', '--live', '--set',
+             '00:11:22:33:44:55'], True), 0)
+
+    def test_random_failure_exits_nonzero(self):
+        self.assertEqual(self._main_returncode(
+            ['--interface', 'lab-eth0', '--live', '--random'], False), 1)
+
+    def test_restore_failure_exits_nonzero(self):
+        self.assertEqual(self._main_returncode(
+            ['--interface', 'lab-eth0', '--live', '--restore'], False,
+            {'interface': 'lab-eth0', 'mac': '00:11:22:33:44:55'}), 1)
+
+    def test_restore_missing_config_exits_nonzero(self):
+        self.assertEqual(self._main_returncode(
+            ['--interface', 'lab-eth0', '--live', '--restore'], True,
+            None), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
