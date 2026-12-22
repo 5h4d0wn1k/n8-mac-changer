@@ -185,6 +185,12 @@ class MACChanger:
         except subprocess.CalledProcessError as e:
             print(f"[-] Error: {e.stderr.decode() if e.stderr else e}")
             return False
+        except subprocess.TimeoutExpired:
+            print("[-] Error: ip timed out after 5s - interface state may be down")
+            return False
+        except FileNotFoundError:
+            print("[-] Error: ip (iproute2) not found in PATH - install it or add it to PATH")
+            return False
 
     def change_mac_osx(self, interface, new_mac):
         """Change MAC on macOS."""
@@ -194,6 +200,12 @@ class MACChanger:
             return True
         except subprocess.CalledProcessError as e:
             print(f"[-] Error: {e.stderr.decode() if e.stderr else e}")
+            return False
+        except subprocess.TimeoutExpired:
+            print("[-] Error: ifconfig timed out after 5s")
+            return False
+        except FileNotFoundError:
+            print("[-] Error: ifconfig not found in PATH - install it or add it to PATH")
             return False
 
     def change_mac(self, interface, new_mac):

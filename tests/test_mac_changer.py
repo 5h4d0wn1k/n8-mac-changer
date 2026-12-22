@@ -111,3 +111,45 @@ class TestGatekeepingLive(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestChangeMacErrors(unittest.TestCase):
+    def _run(self, system, exc):
+        from contextlib import redirect_stdout
+        import io
+        from unittest import mock
+        changer = MACChanger()
+        changer.system = system
+        buf = io.StringIO()
+        with mock.patch('subprocess.run', side_effect=exc):
+            with redirect_stdout(buf):
+                ok = changer.change_mac('lab-eth0', '00:11:22:33:44:55')
+        return ok, buf.getvalue()
+
+    def test_linux_missing_binary_returns_false(self):
+        ok, out = self._run('Linux', FileNotFoundError(2, 'No such file', 'ip'))
+        self.assertFalse(ok)
+        self.assertIn('[-] Error:', out)
+        self.assertIn('not found in PATH', out)
+
+    def test_linux_timeout_returns_false(self):
+        ok, out = self._run(
+            'Linux',
+            subprocess.TimeoutExpired(['ip', 'link', 'set', 'lab-eth0', 'down'], 5))
+        self.assertFalse(ok)
+        self.assertIn('timed out after 5s', out)
+        self.assertIn('may be down', out)
+
+    def test_osx_missing_binary_returns_false(self):
+        ok, out = self._run('Darwin', FileNotFoundError(2, 'No such file', 'ifconfig'))
+        self.assertFalse(ok)
+        self.assertIn('[-] Error:', out)
+        self.assertIn('ifconfig', out)
+
+    def test_osx_timeout_returns_false(self):
+        ok, out = self._run(
+            'Darwin',
+            subprocess.TimeoutExpired(['ifconfig', 'lab-eth0', 'ether',
+                                       '00:11:22:33:44:55'], 5))
+        self.assertFalse(ok)
+        self.assertIn('timed out after 5s', out)
